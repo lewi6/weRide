@@ -338,6 +338,7 @@ export const RWANDA_TRIPS: TripData[] = [
 export type PayoutMethod = "mtn-momo" | "airtel-money"
 
 export interface DriverProfile {
+  id?: string
   fullName: string
   displayName: string
   initials: string
