@@ -5,6 +5,9 @@
     "lib": ["ES2023"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
     "types": ["node"],
     "strict": true,
     "skipLibCheck": true,
@@ -16,5 +19,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["server", "tests"]
+  "include": ["server", "api", "tests"]
 }

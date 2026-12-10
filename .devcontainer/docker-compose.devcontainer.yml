@@ -1,0 +1,21 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: dev
+    volumes:
+      - ..:/workspace:cached
+      - youride_node_modules:/workspace/node_modules
+    ports:
+      - "5173:5173"
+      - "4000:4000"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      MONGODB_URI: mongodb://mongo:27017/youride
+      CORS_ORIGIN: http://localhost:5173
+    command: sleep infinity
+
+volumes:
+  youride_node_modules:

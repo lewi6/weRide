@@ -1,0 +1,24 @@
+# Dependencies & build artifacts
+node_modules
+dist
+dist-ssr
+.vite-cache
+
+# Git & editor metadata
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Secrets & local environment files (NEVER copy into Docker images)
+.env
+.env.*
+!.env.example
+
+# Tests, docs, and local notes not needed in production runtime
+tests
+docs
+project.md
+*.log
+npm-debug.log*
