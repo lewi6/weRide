@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import {
   ArrowLeftRight,
   ArrowUpDown,
@@ -6,6 +6,7 @@ import {
   Calendar,
   Car,
   Layers,
+  Loader2,
   MapPin,
   Package,
   PlusCircle,
@@ -37,13 +38,13 @@ import { TripCard } from "@/components/you-ride/TripCard"
 import {
   GOODS_CATEGORIES,
   RWANDA_CITIES,
-  RWANDA_TRIPS,
   type DriverProfile,
   type TravelDay,
   type TripActionIntent,
   type TripData,
   type TripMode,
 } from "@/data/trips"
+import { useDriverQuery, useTripsQuery } from "@/hooks/useYouRideQueries"
 import { cn } from "@/lib/utils"
 
 type AppView = "find" | "post" | "driver"
@@ -89,10 +90,13 @@ const POPULAR_ROUTES: { label: string; from: string; to: string }[] = [
   { label: "All Rwanda routes", from: "all", to: "all" },
 ]
 
+const DRIVER_STORAGE_KEY = "youride_driver_id"
+
 export function App() {
   const [view, setView] = useState<AppView>("find")
-  const [trips, setTrips] = useState<TripData[]>(RWANDA_TRIPS)
-  const [driverProfile, setDriverProfile] = useState<DriverProfile | null>(null)
+  const [savedDriverId, setSavedDriverId] = useState<string | null>(() =>
+    window.localStorage.getItem(DRIVER_STORAGE_KEY)
+  )
   const [newlyPostedTripId, setNewlyPostedTripId] = useState<string | null>(
     null
   )
@@ -110,6 +114,34 @@ export function App() {
     trip: TripData
     intent: TripActionIntent
   } | null>(null)
+
+  const tripsQuery = useTripsQuery({
+    from: fromCity,
+    to: toCity,
+    day: dayFilter,
+    mode,
+    verifiedOnly,
+    minSeats,
+    goods: selectedGoods,
+    sort: sortBy,
+  })
+
+  const driverQuery = useDriverQuery(savedDriverId)
+  const driverProfile: DriverProfile | null = driverQuery.data ?? null
+
+  useEffect(() => {
+    if (savedDriverId && driverQuery.isFetched && driverQuery.data === null) {
+      window.localStorage.removeItem(DRIVER_STORAGE_KEY)
+      setSavedDriverId(null)
+    }
+  }, [savedDriverId, driverQuery.isFetched, driverQuery.data])
+
+  function handleSaveDriverProfile(profile: DriverProfile) {
+    if (profile.id) {
+      window.localStorage.setItem(DRIVER_STORAGE_KEY, profile.id)
+      setSavedDriverId(profile.id)
+    }
+  }
 
   function handleSwapCities() {
     setFromCity(toCity)
@@ -134,7 +166,6 @@ export function App() {
   }
 
   function handlePublishTrip(newTrip: TripData) {
-    setTrips((prev) => [newTrip, ...prev])
     setNewlyPostedTripId(newTrip.id)
   }
 
@@ -149,65 +180,14 @@ export function App() {
     setView("find")
   }
 
-  const filteredTrips = useMemo(() => {
-    const matches = trips.filter((trip) => {
-      if (fromCity !== "all" && trip.originCity !== fromCity) return false
-      if (toCity !== "all" && trip.destinationCity !== toCity) return false
-      if (dayFilter !== "all" && trip.day !== dayFilter) return false
-      if (verifiedOnly && !trip.driver.verified) return false
-
-      if (mode === "people") {
-        if (!trip.people || trip.people.seatsAvailable < minSeats) return false
-      } else if (mode === "goods") {
-        if (!trip.goods || trip.goods.capacityKg <= 0) return false
-      } else {
-        if (
-          minSeats > 1 &&
-          (!trip.people || trip.people.seatsAvailable < minSeats)
-        ) {
-          return false
-        }
-      }
-
-      if (selectedGoods.length > 0 && mode !== "people") {
-        if (!trip.goods) return false
-        const acceptsAll = selectedGoods.every((tag) =>
-          trip.goods?.acceptedGoods.includes(tag)
-        )
-        if (!acceptsAll) return false
-      }
-
-      return true
-    })
-
-    return [...matches].sort((a, b) => {
-      if (sortBy === "earliest") {
-        if (a.day !== b.day) return a.day === "today" ? -1 : 1
-        return a.departureMinutes - b.departureMinutes
-      }
-      if (sortBy === "seat-price") {
-        const aPrice = a.people?.pricePerSeat ?? Number.MAX_SAFE_INTEGER
-        const bPrice = b.people?.pricePerSeat ?? Number.MAX_SAFE_INTEGER
-        return aPrice - bPrice
-      }
-      if (sortBy === "parcel-price") {
-        const aPrice = a.goods?.pricePerKg ?? Number.MAX_SAFE_INTEGER
-        const bPrice = b.goods?.pricePerKg ?? Number.MAX_SAFE_INTEGER
-        return aPrice - bPrice
-      }
-      return b.driver.rating - a.driver.rating
-    })
-  }, [
-    trips,
-    fromCity,
-    toCity,
-    dayFilter,
-    mode,
-    sortBy,
-    verifiedOnly,
-    minSeats,
-    selectedGoods,
-  ])
+  const filteredTrips = tripsQuery.data?.trips ?? []
+  const isInitialTripsLoad = tripsQuery.isPending
+  const tripsError =
+    tripsQuery.error instanceof Error
+      ? tripsQuery.error.message
+      : tripsQuery.isError
+        ? "Could not reach the YouRide API server."
+        : null
 
   const activeFilterCount =
     (verifiedOnly ? 1 : 0) +
@@ -576,7 +556,7 @@ export function App() {
         {view === "driver" && (
           <DriverOnboarding
             existingDriver={driverProfile}
-            onComplete={(profile) => setDriverProfile(profile)}
+            onComplete={handleSaveDriverProfile}
             onGoToPostRide={() => setView("post")}
           />
         )}
@@ -864,8 +844,37 @@ export function App() {
                     </div>
                   </div>
 
-                  {filteredTrips.length > 0 ? (
-                    <div className="flex flex-col gap-4">
+                  {tripsError ? (
+                    <div
+                      role="alert"
+                      className="flex flex-col items-center gap-3 rounded-2xl border border-destructive/30 bg-card px-6 py-10 text-center"
+                    >
+                      <h2 className="font-heading text-base font-bold text-ink">
+                        Could not load trips from server
+                      </h2>
+                      <p className="max-w-sm text-sm text-muted-text">
+                        {tripsError}
+                      </p>
+                      <Button
+                        type="button"
+                        onClick={() => void tripsQuery.refetch()}
+                        className="yr-btn h-10 rounded-xl bg-forest px-5 text-xs font-semibold text-primary-foreground hover:bg-forest-hover"
+                      >
+                        Retry connection
+                      </Button>
+                    </div>
+                  ) : isInitialTripsLoad ? (
+                    <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-border bg-card px-6 py-12 text-sm text-muted-text">
+                      <Loader2 className="size-4 animate-spin text-forest" />
+                      Loading Rwanda intercity departures...
+                    </div>
+                  ) : filteredTrips.length > 0 ? (
+                    <div
+                      className={cn(
+                        "flex flex-col gap-4 transition-opacity",
+                        tripsQuery.isPlaceholderData && "opacity-70"
+                      )}
+                    >
                       {filteredTrips.map((trip) => {
                         const isJustPosted = trip.id === newlyPostedTripId
                         return (

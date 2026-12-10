@@ -21,6 +21,7 @@ import {
   type TripActionIntent,
   type TripData,
 } from "@/data/trips"
+import { useCreateBookingMutation } from "@/hooks/useYouRideQueries"
 import { cn } from "@/lib/utils"
 
 interface TripBookingModalProps {
@@ -51,6 +52,9 @@ export function TripBookingModal({
     trip?.goods?.acceptedGoods[0] ?? "Small Parcels"
   )
   const [submitted, setSubmitted] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [confirmedTotal, setConfirmedTotal] = useState<number | null>(null)
+  const createBookingMutation = useCreateBookingMutation()
 
   useEffect(() => {
     if (!trip) return
@@ -65,6 +69,8 @@ export function TripBookingModal({
     setParcelKg(Math.min(5, trip.goods?.capacityKg ?? 5))
     setSelectedCategory(trip.goods?.acceptedGoods[0] ?? "Small Parcels")
     setSubmitted(false)
+    setSubmitError(null)
+    setConfirmedTotal(null)
   }, [trip, initialIntent])
 
   useEffect(() => {
@@ -89,6 +95,34 @@ export function TripBookingModal({
   const currency = isGoods
     ? (trip.goods?.currency ?? "RWF")
     : (trip.people?.currency ?? "RWF")
+
+  async function handleConfirmBooking() {
+    if (!trip) return
+    setSubmitError(null)
+    try {
+      const result = isGoods
+        ? await createBookingMutation.mutateAsync({
+            tripId: trip.id,
+            intent: "goods",
+            parcelKg,
+            parcelCategory: selectedCategory,
+          })
+        : await createBookingMutation.mutateAsync({
+            tripId: trip.id,
+            intent: "seat",
+            seatCount,
+          })
+
+      setConfirmedTotal(result.booking.totalPriceRwf)
+      setSubmitted(true)
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Could not submit booking request. Please try again."
+      )
+    }
+  }
 
   return (
     <div
@@ -159,7 +193,7 @@ export function TripBookingModal({
             <div className="tabular-nums-tight flex w-full items-center justify-between rounded-xl bg-cream px-4 py-3 text-sm">
               <span className="text-muted-text">Estimated total</span>
               <span className="font-heading font-bold text-ink">
-                {formatRwf(totalPrice, currency)}
+                {formatRwf(confirmedTotal ?? totalPrice, currency)}
               </span>
             </div>
             <Button
@@ -361,9 +395,19 @@ export function TripBookingModal({
               </Badge>
             </div>
 
+            {submitError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs font-medium text-destructive"
+              >
+                {submitError}
+              </p>
+            )}
+
             <Button
               type="button"
-              onClick={() => setSubmitted(true)}
+              disabled={createBookingMutation.isPending}
+              onClick={handleConfirmBooking}
               className={cn(
                 "yr-btn h-11 w-full rounded-xl text-sm font-semibold",
                 isGoods
@@ -371,9 +415,11 @@ export function TripBookingModal({
                   : "bg-forest text-primary-foreground hover:bg-forest-hover"
               )}
             >
-              {isGoods
-                ? `Request parcel delivery (${parcelKg} kg)`
-                : `Request ${seatCount} ${seatCount === 1 ? "seat" : "seats"}`}
+              {createBookingMutation.isPending
+                ? "Submitting request..."
+                : isGoods
+                  ? `Request parcel delivery (${parcelKg} kg)`
+                  : `Request ${seatCount} ${seatCount === 1 ? "seat" : "seats"}`}
             </Button>
           </div>
         )}

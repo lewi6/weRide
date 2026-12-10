@@ -1,0 +1,31 @@
+{
+  "name": "YouRide (Node 22 + MongoDB 7)",
+  "dockerComposeFile": [
+    "../docker-compose.yml",
+    "docker-compose.devcontainer.yml"
+  ],
+  "service": "app",
+  "workspaceFolder": "/workspace",
+  "forwardPorts": [5173, 4000, 27017],
+  "portsAttributes": {
+    "5173": {
+      "label": "YouRide Frontend (Vite)"
+    },
+    "4000": {
+      "label": "YouRide API (Express)"
+    },
+    "27017": {
+      "label": "MongoDB 7"
+    }
+  },
+  "postCreateCommand": "npm install",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "oxc.oxc-vscode",
+        "bradlc.vscode-tailwindcss",
+        "mongodb.mongodb-vscode"
+      ]
+    }
+  }
+}

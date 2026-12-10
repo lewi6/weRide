@@ -46,6 +46,7 @@ import {
   type TripData,
   type TripMode,
 } from "@/data/trips"
+import { useCreateTripMutation } from "@/hooks/useYouRideQueries"
 import { cn } from "@/lib/utils"
 
 interface PostRideFormProps {
@@ -118,6 +119,7 @@ export function PostRideForm({
 
   const [formError, setFormError] = useState<string | null>(null)
   const [publishedTrip, setPublishedTrip] = useState<TripData | null>(null)
+  const createTripMutation = useCreateTripMutation()
 
   const durationMinutes = estimateCorridorMinutes(originCity, destinationCity)
   const { arrivalTime, departureMinutes } = computeArrivalTime(
@@ -218,7 +220,7 @@ export function PostRideForm({
     )
   }
 
-  function handlePublish() {
+  async function handlePublish() {
     setFormError(null)
     if (originCity === destinationCity) {
       setFormError(
@@ -235,12 +237,32 @@ export function PostRideForm({
       return
     }
 
-    const newTrip: TripData = {
-      ...previewTrip,
-      id: `yr-custom-${Date.now()}`,
+    try {
+      const savedTrip = await createTripMutation.mutateAsync({
+        originCity: previewTrip.originCity,
+        origin: previewTrip.origin,
+        destinationCity: previewTrip.destinationCity,
+        destination: previewTrip.destination,
+        day: previewTrip.day,
+        departureTime: previewTrip.departureTime,
+        routeNote: previewTrip.routeNote,
+        driver: {
+          driverId: driver?.id,
+          ...previewTrip.driver,
+        },
+        people: previewTrip.people,
+        goods: previewTrip.goods,
+      })
+
+      onPublishTrip(savedTrip)
+      setPublishedTrip(savedTrip)
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Could not publish ride. Please check that the API server is running."
+      )
     }
-    onPublishTrip(newTrip)
-    setPublishedTrip(newTrip)
   }
 
   if (publishedTrip) {
@@ -880,11 +902,14 @@ export function PostRideForm({
 
             <Button
               type="button"
+              disabled={createTripMutation.isPending}
               onClick={handlePublish}
               className="yr-btn h-11 w-full rounded-xl bg-forest text-sm font-semibold text-primary-foreground hover:bg-forest-hover"
             >
               <Send data-icon="inline-start" />
-              Publish ride to YouRide
+              {createTripMutation.isPending
+                ? "Publishing ride..."
+                : "Publish ride to YouRide"}
             </Button>
           </CardContent>
         </Card>

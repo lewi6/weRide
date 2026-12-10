@@ -43,6 +43,7 @@ import {
   type PayoutMethod,
   type TripMode,
 } from "@/data/trips"
+import { useSaveDriverMutation } from "@/hooks/useYouRideQueries"
 import { cn } from "@/lib/utils"
 
 interface DriverOnboardingProps {
@@ -119,6 +120,7 @@ export function DriverOnboarding({
   )
 
   const [stepError, setStepError] = useState<string | null>(null)
+  const saveDriverMutation = useSaveDriverMutation()
 
   const { displayName, initials } = formatDriverName(fullName)
 
@@ -170,28 +172,39 @@ export function DriverOnboarding({
     }
   }
 
-  function handleSubmitDriverAccount() {
-    const profile: DriverProfile = {
-      fullName: fullName.trim(),
-      displayName,
-      initials,
-      phone: phone.trim(),
-      baseCity,
-      vehicle: vehicle.trim(),
-      plateNumber: plateNumber.trim().toUpperCase(),
-      vehicleColor: vehicleColor.trim() || "Silver",
-      defaultSeats: carryMode === "goods" ? 0 : defaultSeats,
-      defaultGoodsKg: carryMode === "people" ? 0 : defaultGoodsKg,
-      carryMode,
-      acceptedGoods,
-      payoutMethod,
-      idUploaded: Boolean(idFileName),
-      licenseUploaded: Boolean(licenseFileName),
-      verified: Boolean(idFileName && licenseFileName),
-      rating: 5.0,
+  async function handleSubmitDriverAccount() {
+    setStepError(null)
+    try {
+      const payload = {
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        baseCity,
+        vehicle: vehicle.trim(),
+        plateNumber: plateNumber.trim().toUpperCase(),
+        vehicleColor: vehicleColor.trim() || "Silver",
+        defaultSeats: carryMode === "goods" ? 0 : defaultSeats,
+        defaultGoodsKg: carryMode === "people" ? 0 : defaultGoodsKg,
+        carryMode,
+        acceptedGoods,
+        payoutMethod,
+        idUploaded: Boolean(idFileName),
+        licenseUploaded: Boolean(licenseFileName),
+      }
+
+      const driver = await saveDriverMutation.mutateAsync({
+        id: existingDriver?.id,
+        payload,
+      })
+
+      onComplete(driver)
+      setIsCreated(true)
+    } catch (err) {
+      setStepError(
+        err instanceof Error
+          ? err.message
+          : "Could not save driver account. Please check that the API server is running."
+      )
     }
-    onComplete(profile)
-    setIsCreated(true)
   }
 
   if (isCreated && existingDriver) {
@@ -932,11 +945,16 @@ export function DriverOnboarding({
               ) : (
                 <Button
                   type="button"
+                  disabled={saveDriverMutation.isPending}
                   onClick={handleSubmitDriverAccount}
                   className="yr-btn h-10 rounded-xl bg-forest px-5 text-xs font-semibold text-primary-foreground hover:bg-forest-hover"
                 >
                   <ShieldCheck data-icon="inline-start" />
-                  Create driver account
+                  {saveDriverMutation.isPending
+                    ? "Saving profile..."
+                    : existingDriver?.id
+                      ? "Save driver profile"
+                      : "Create driver account"}
                 </Button>
               )}
             </div>
